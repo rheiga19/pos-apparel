@@ -1,0 +1,8 @@
+TARUH LOGO DI SINI
+
+  logo.png        logo utama (latar terang): struk, invoice PDF, ikon tab/layar utama
+  logo-light.png  versi putih/terang untuk latar gelap: menu samping dan halaman login (opsional)
+
+Format: png, svg, jpg, jpeg, webp (invoice PDF hanya png/jpg). Latar transparan lebih bagus.
+Setelah file ditaruh, tekan Ctrl+F5 di browser. Tidak perlu mengubah kode.
+Kalau logo sudah memuat nama toko, hapus baris <h1> nama di resources/views/orders/invoice.blade.php.
