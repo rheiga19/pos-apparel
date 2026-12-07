@@ -2,17 +2,24 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\{CustomOrder, Product, Variant};
+use App\Models\CustomOrder;
+use App\Models\Product;
+use App\Models\Setting;
+use App\Models\Variant;
+use App\Support\Brand;
+use App\Support\PosPricing;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class CustomOrderController extends Controller
 {
     // Ukuran yang boleh dipilih untuk jersey dan baju + cetak (harus sama dengan SIZES di create.blade.php)
-    private const JERSEY_SIZES = ['YXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+    private const JERSEY_SIZES = Setting::CUSTOM_ORDER_SIZES;
 
     public function index(Request $r)
     {
@@ -20,22 +27,41 @@ class CustomOrderController extends Controller
             ->when($r->status, fn ($q) => $q->where('status', $r->status))
             ->when($r->q, fn ($q) => $q->where(fn ($q) => $q->where('customer_name', 'like', "%{$r->q}%")->orWhere('invoice', 'like', "%{$r->q}%")))
             ->latest()->paginate(20)->withQueryString();
+
         return view('orders.index', compact('orders'));
     }
 
-    public function create()
+    public function create(PosPricing $posPricing): View
     {
         // stok polos per produk, warna, ukuran (untuk tampilan stok tersisa di form)
         $polos = Product::where('kind', 'polos')->with('variants')->orderBy('name')->get()->map(fn ($p) => [
             'id' => $p->id,
             'name' => $p->name,
             'stock' => $p->variants->groupBy(fn ($v) => (string) $v->color)->map(fn ($vs) => $vs->pluck('stock', 'size')),
+            'prices' => $p->variants->groupBy(fn ($v) => (string) $v->color)->map(
+                fn ($variants) => $variants->mapWithKeys(fn ($variant) => [
+                    $variant->size => $posPricing->priceFor($p, $variant),
+                ]),
+            ),
         ])->values();
-        return view('orders.create', compact('polos'));
+
+        return view('orders.create', [
+            'polos' => $polos,
+            'pricing' => Setting::customOrderPricing(),
+            'jerseyAddonLabels' => array_map(
+                fn (array $addon): string => $addon['label'],
+                Setting::CUSTOM_ORDER_JERSEY_ADDONS,
+            ),
+            'bajuPrintFee' => $posPricing->priceListItemPrice(
+                PosPricing::CUSTOM_ORDER_PRINT_SECTION,
+                PosPricing::CUSTOM_ORDER_PRINT_ITEM,
+            ),
+        ]);
     }
 
-    public function store(Request $r)
+    public function store(Request $r, PosPricing $posPricing): RedirectResponse
     {
+        $pricing = Setting::customOrderPricing();
         $d = $r->validate([
             'customer_name' => 'required|string|max:120', 'customer_phone' => 'nullable|string|max:30',
             // Satu pesanan boleh berisi beberapa item: jersey, baju + cetak, bahan pelanggan, DTF saja
@@ -44,11 +70,13 @@ class CustomOrderController extends Controller
             'items.*.name' => 'nullable|string|max:80',
             'items.*.print_type' => 'nullable|string|max:60',
             'items.*.qty' => 'nullable|integer|min:0',
-            'items.*.unit' => 'nullable|string|max:20',
             'items.*.press' => 'nullable|boolean',
-            'items.*.price' => 'required|integer|min:0',
-            'items.*.size_prices' => 'nullable|array',
-            'items.*.size_prices.*' => 'nullable|integer|min:0',
+            'items.*.jersey_machine' => 'nullable|in:japan,china',
+            'items.*.jersey_category' => 'nullable|in:'.implode(',', array_keys($pricing['jersey_categories'])),
+            'items.*.jersey_input_mode' => 'nullable|in:players,sizes',
+            'items.*.jersey_emboss' => 'nullable|in:embos,embos_timbul',
+            'items.*.jersey_stabilo' => 'nullable|boolean',
+            'items.*.unit' => 'nullable|in:Meter,Lembar,Pcs',
             'items.*.sizes' => 'nullable|array',
             'items.*.sizes.*' => 'nullable|integer|min:0',
             'items.*.players' => 'nullable|array|max:300',
@@ -63,7 +91,7 @@ class CustomOrderController extends Controller
             'dp' => 'nullable|integer|min:0', 'method' => 'nullable|in:cash,qris,transfer', 'note' => 'nullable|string',
             'reference' => 'nullable|string|max:40', 'received' => 'nullable|boolean',
         ], [], [
-            'items.*.price' => 'harga item', 'items.*.qty' => 'jumlah item', 'customer_name' => 'nama pelanggan',
+            'items.*.qty' => 'jumlah item', 'customer_name' => 'nama pelanggan',
         ]);
 
         $defaultNames = ['jersey' => 'Jersey', 'baju' => 'Kaos', 'bahan_pelanggan' => 'Bahan dari pelanggan', 'dtf' => 'DTF'];
@@ -71,68 +99,208 @@ class CustomOrderController extends Controller
 
         // Susun tiap item: hitung jumlah, ukuran, kelompok harga, dan subtotal
         $items = [];
-        $subtotal = 0; $totalQty = 0; $allSizes = []; $allPlayers = [];
+        $subtotal = 0;
+        $totalQty = 0;
+        $allSizes = [];
+        $allPlayers = [];
         foreach (array_values($d['items']) as $i => $it) {
             $no = $i + 1;
             $type = $it['type'];
-            $price = (int) $it['price'];
-            $players = null; $press = null; $unit = 'pcs'; $printType = $it['print_type'] ?? 'DTF';
+            $price = 0;
+            $players = null;
+            $press = null;
+            $unit = 'pcs';
+            $printType = $it['print_type'] ?? 'DTF';
+            $jerseyMachine = null;
+            $jerseyCategory = null;
+            $jerseyCategoryLabel = null;
+            $jerseyInputMode = null;
+            $jerseyEmboss = null;
+            $jerseyStabilo = false;
+            $jerseyAddons = [];
             $sizePrices = [];
+            $blankProduct = null;
+            $blankColor = '';
 
             if ($type === 'jersey') {
                 $printType = 'Jersey';
-                $players = collect($it['players'] ?? [])
-                    ->map(fn ($p) => ['name' => trim($p['name'] ?? ''), 'number' => trim($p['number'] ?? ''), 'size' => $p['size'] ?? 'M'])
-                    ->filter(fn ($p) => $p['name'] !== '' || $p['number'] !== '')->values()->all();
-                if (! $players) throw ValidationException::withMessages(["items.$i.players" => "Item $no (Jersey): isi minimal 1 pemain."]);
-                $sizes = collect($players)->countBy('size')->all();
+                $jerseyCategory = $it['jersey_category'] ?? '';
+                if (! array_key_exists($jerseyCategory, $pricing['jersey_categories'])) {
+                    throw ValidationException::withMessages(["items.$i.jersey_category" => "Item $no (Jersey): pilih kategori jersey."]);
+                }
+                $jerseyCategoryLabel = $pricing['jersey_categories'][$jerseyCategory];
+                $jerseyMachine = $it['jersey_machine'] ?? '';
+                if (! in_array($jerseyMachine, ['japan', 'china'], true)) {
+                    throw ValidationException::withMessages(["items.$i.jersey_machine" => "Item $no ($jerseyCategoryLabel): pilih mesin Jepang atau Cina."]);
+                }
+                $jerseyEmboss = $it['jersey_emboss'] ?? null;
+                $jerseyStabilo = filter_var($it['jersey_stabilo'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                if ($jerseyEmboss !== null) {
+                    $jerseyAddons[] = [
+                        'key' => $jerseyEmboss,
+                        'label' => Setting::CUSTOM_ORDER_JERSEY_ADDONS[$jerseyEmboss]['label'],
+                        'price' => $this->requireConfiguredPrice(
+                            $pricing['jersey_addons'][$jerseyEmboss] ?? null,
+                            $i,
+                            Setting::CUSTOM_ORDER_JERSEY_ADDONS[$jerseyEmboss]['label'],
+                        ),
+                    ];
+                }
+                if ($jerseyStabilo) {
+                    $jerseyAddons[] = [
+                        'key' => 'stabilo',
+                        'label' => Setting::CUSTOM_ORDER_JERSEY_ADDONS['stabilo']['label'],
+                        'price' => $this->requireConfiguredPrice(
+                            $pricing['jersey_addons']['stabilo'] ?? null,
+                            $i,
+                            Setting::CUSTOM_ORDER_JERSEY_ADDONS['stabilo']['label'],
+                        ),
+                    ];
+                }
+                $jerseySurcharge = array_sum(array_column($jerseyAddons, 'price'));
+                $jerseyInputMode = $it['jersey_input_mode'] ?? 'players';
+                if ($jerseyInputMode === 'sizes') {
+                    $sizes = collect($it['sizes'] ?? [])
+                        ->filter(fn ($quantity) => (int) $quantity > 0)
+                        ->map(fn ($quantity) => (int) $quantity)
+                        ->all();
+                    if (! $sizes) {
+                        throw ValidationException::withMessages(["items.$i.sizes" => "Item $no (Jersey): isi jumlah minimal 1 pcs pada salah satu ukuran."]);
+                    }
+                } else {
+                    $players = collect($it['players'] ?? [])
+                        ->map(fn ($player) => [
+                            'name' => trim($player['name'] ?? ''),
+                            'number' => trim($player['number'] ?? ''),
+                            'size' => $player['size'] ?? 'M',
+                        ])
+                        ->filter(fn ($player) => $player['name'] !== '' || $player['number'] !== '')
+                        ->values()
+                        ->all();
+                    if (! $players) {
+                        throw ValidationException::withMessages(["items.$i.players" => "Item $no (Jersey): isi minimal 1 nama atau nomor, atau pilih mode jumlah per ukuran."]);
+                    }
+                    $sizes = collect($players)->countBy('size')->all();
+                }
+                foreach ($sizes as $size => $quantity) {
+                    $sizePrices[$size] = $this->requireConfiguredPrice(
+                        $pricing['jersey'][$jerseyCategory][$jerseyMachine][$size] ?? null,
+                        $i,
+                        "$jerseyCategoryLabel mesin ".($jerseyMachine === 'japan' ? 'Jepang' : 'Cina')." ukuran $size",
+                    ) + $jerseySurcharge;
+                }
             } elseif ($type === 'baju') {
+                if (empty($it['blank_product_id'])) {
+                    throw ValidationException::withMessages(["items.$i.blank_product_id" => "Item $no (Baju + cetak): pilih bahan dari stok polos toko."]);
+                }
+
+                $blankProduct = Product::where('kind', 'polos')
+                    ->with('variants')
+                    ->find($it['blank_product_id']);
+                if (! $blankProduct) {
+                    throw ValidationException::withMessages(["items.$i.blank_product_id" => "Item $no (Baju + cetak): produk yang dipilih bukan stok polos toko."]);
+                }
+
+                $blankColor = Variant::normColor($it['blank_color'] ?? '');
                 $sizes = collect($it['sizes'] ?? [])->filter(fn ($q) => (int) $q > 0)->map(fn ($q) => (int) $q)->all();
-                if (! $sizes) throw ValidationException::withMessages(["items.$i.sizes" => "Item $no (Baju + cetak): isi jumlah per ukuran minimal 1 pcs."]);
+                if (! $sizes) {
+                    throw ValidationException::withMessages(["items.$i.sizes" => "Item $no (Baju + cetak): isi jumlah per ukuran minimal 1 pcs."]);
+                }
+                $printFee = $this->requireConfiguredPrice(
+                    $posPricing->priceListItemPrice(
+                        PosPricing::CUSTOM_ORDER_PRINT_SECTION,
+                        PosPricing::CUSTOM_ORDER_PRINT_ITEM,
+                    ),
+                    $i,
+                    'biaya sablon + press Baju + cetak',
+                );
+                foreach ($sizes as $size => $quantity) {
+                    $variant = $blankProduct->variants->first(fn (Variant $variant) => mb_strtolower($variant->size) === mb_strtolower((string) $size)
+                        && mb_strtolower($variant->color) === mb_strtolower($blankColor));
+                    if (! $variant) {
+                        throw ValidationException::withMessages(["items.$i.sizes" => "Item $no: stok {$blankProduct->name} warna ".($blankColor ?: 'tanpa warna')." ukuran {$size} belum tersedia."]);
+                    }
+
+                    $basePrice = $this->requireConfiguredPrice(
+                        $posPricing->priceFor($blankProduct, $variant),
+                        $i,
+                        "harga bahan {$blankProduct->name} ukuran $size",
+                    );
+                    $sizePrices[$size] = $basePrice + $printFee;
+                }
             } elseif ($type === 'bahan_pelanggan') {
                 $q = (int) ($it['qty'] ?? 0);
-                if ($q < 1) throw ValidationException::withMessages(["items.$i.qty" => "Item $no (Bahan pelanggan): isi jumlah minimal 1 pcs."]);
+                if ($q < 1) {
+                    throw ValidationException::withMessages(["items.$i.qty" => "Item $no (Bahan pelanggan): isi jumlah minimal 1 pcs."]);
+                }
                 $sizes = ['Pcs' => $q];
                 $press = filter_var($it['press'] ?? true, FILTER_VALIDATE_BOOLEAN);
+                $price = $this->requireConfiguredPrice(
+                    $pricing['bahan_pelanggan'][$press ? 'press' : 'no_press'],
+                    $i,
+                    $press ? 'Bahan pelanggan, sablon + press' : 'Bahan pelanggan, sablon saja',
+                );
             } else { // dtf
                 $printType = 'DTF';
                 $unit = strtolower(trim($it['unit'] ?? '')) ?: 'pcs';
                 $q = (int) ($it['qty'] ?? 0);
-                if ($q < 1) throw ValidationException::withMessages(["items.$i.qty" => "Item $no (DTF saja): isi jumlah minimal 1."]);
+                if ($q < 1) {
+                    throw ValidationException::withMessages(["items.$i.qty" => "Item $no (DTF saja): isi jumlah minimal 1."]);
+                }
                 $sizes = [ucfirst($unit) => $q];
+                $price = $this->requireConfiguredPrice($pricing['dtf'][ucfirst($unit)] ?? null, $i, 'DTF per '.strtolower($unit));
             }
 
-            // Harga beda per ukuran (hanya jersey dan baju + cetak). Ukuran tanpa harga khusus memakai harga dasar.
             if (in_array($type, ['jersey', 'baju'], true)) {
                 uksort($sizes, fn ($a, $b) => ($sizeOrder[$a] ?? 99) <=> ($sizeOrder[$b] ?? 99));
-                $sizePrices = collect($it['size_prices'] ?? [])
-                    ->filter(fn ($v) => $v !== null && $v !== '')->map(fn ($v) => (int) $v)->all();
             }
 
-            // Kelompokkan ukuran yang harganya sama
             $groups = [];
             foreach ($sizes as $size => $q) {
-                $p = in_array($type, ['jersey', 'baju'], true) ? ($sizePrices[$size] ?? $price) : $price;
+                $p = in_array($type, ['jersey', 'baju'], true) ? $sizePrices[$size] : $price;
                 $groups[$p] ??= ['price' => $p, 'sizes' => [], 'qty' => 0, 'subtotal' => 0];
                 $groups[$p]['sizes'][] = in_array($type, ['jersey', 'baju'], true) ? $size : null;
                 $groups[$p]['qty'] += $q;
                 $groups[$p]['subtotal'] += $q * $p;
             }
-            $groups = array_values(array_map(function ($g) { $g['sizes'] = array_values(array_filter($g['sizes'])); return $g; }, $groups));
+            $groups = array_values(array_map(function ($g) {
+                $g['sizes'] = array_values(array_filter($g['sizes']));
+
+                return $g;
+            }, $groups));
 
             $qty = array_sum($sizes);
             $sub = array_sum(array_column($groups, 'subtotal'));
-            $subtotal += $sub; $totalQty += $qty;
-            foreach ($sizes as $k => $q) $allSizes[$k] = ($allSizes[$k] ?? 0) + $q;
-            if ($players) $allPlayers = array_merge($allPlayers, $players);
+            if ($qty > 0 && in_array($type, ['jersey', 'baju'], true)) {
+                $price = (int) round($sub / $qty);
+            }
+            $subtotal += $sub;
+            $totalQty += $qty;
+            foreach ($sizes as $k => $q) {
+                $allSizes[$k] = ($allSizes[$k] ?? 0) + $q;
+            }
+            if ($players) {
+                $allPlayers = array_merge($allPlayers, $players);
+            }
 
             $items[] = [
-                'type' => $type, 'name' => trim($it['name'] ?? '') ?: $defaultNames[$type], 'print_type' => $printType,
+                'type' => $type,
+                'name' => trim($it['name'] ?? '') ?: ($jerseyCategoryLabel ?? ($type === 'baju' ? $blankProduct?->name : $defaultNames[$type])),
+                'print_type' => $printType,
+                'jersey_machine' => $jerseyMachine,
+                'jersey_category' => $jerseyCategory,
+                'jersey_category_label' => $jerseyCategoryLabel,
+                'jersey_input_mode' => $jerseyInputMode,
+                'jersey_emboss' => $jerseyEmboss,
+                'jersey_stabilo' => $jerseyStabilo,
+                'jersey_addons' => $jerseyAddons,
+                'shirt_category' => null,
+                'shirt_category_label' => null,
                 'qty' => $qty, 'unit' => $unit, 'press' => $press, 'price' => $price, 'subtotal' => $sub,
                 'size_prices' => $sizePrices, 'price_groups' => $groups,
                 'sizes' => $sizes, 'players' => $players,
-                'blank_product_id' => $type === 'baju' ? ($it['blank_product_id'] ?? null) : null,
-                'blank_color' => $type === 'baju' ? ($it['blank_color'] ?? null) : null,
+                'blank_product_id' => $type === 'baju' ? $blankProduct?->id : null,
+                'blank_color' => $type === 'baju' ? $blankColor : null,
                 'blank_name' => null, 'material_cost' => 0,
             ];
         }
@@ -140,20 +308,25 @@ class CustomOrderController extends Controller
         $discount = (int) ($d['discount'] ?? 0);
         $total = max($subtotal - $discount, 0);
         $dp = (int) ($d['dp'] ?? 0);
-        if ($dp > $total) throw ValidationException::withMessages(['dp' => 'DP melebihi total.']);
+        if ($dp > $total) {
+            throw ValidationException::withMessages(['dp' => 'DP melebihi total.']);
+        }
         if ($dp > 0 && ($d['method'] ?? 'cash') !== 'cash' && (! $r->boolean('received') || strlen(trim($d['reference'] ?? '')) < 3)) {
             throw ValidationException::withMessages(['reference' => 'Pembayaran QRIS/transfer: isi referensi (minimal 3 karakter) dan centang bahwa pembayaran sudah masuk.']);
         }
 
         $order = DB::transaction(function () use ($r, $d, $items, $subtotal, $totalQty, $allSizes, $allPlayers, $discount, $total, $dp) {
-            // Stok polos berkurang hanya untuk item "Baju + cetak" yang memilih stok polos
+            // Stok polos berkurang sesuai jumlah ukuran pada setiap item Baju + cetak.
             $material = 0;
             foreach ($items as $k => $it) {
                 if ($it['type'] === 'bahan_pelanggan') {
                     $items[$k]['blank_name'] = 'Bahan dari pelanggan, '.($it['press'] ? 'sablon + press' : 'sablon saja');
+
                     continue;
                 }
-                if ($it['type'] !== 'baju' || empty($it['blank_product_id'])) continue;
+                if ($it['type'] !== 'baju' || empty($it['blank_product_id'])) {
+                    continue;
+                }
 
                 $prod = Product::where('kind', 'polos')->findOrFail($it['blank_product_id']);
                 $color = Variant::normColor($it['blank_color'] ?? '');
@@ -211,6 +384,7 @@ class CustomOrderController extends Controller
                     'reference' => ($d['method'] ?? 'cash') !== 'cash' ? trim($d['reference'] ?? '') : null,
                 ]);
             }
+
             return $order;
         });
 
@@ -237,6 +411,7 @@ class CustomOrderController extends Controller
             'reference' => $d['method'] !== 'cash' ? trim($d['reference']) : null,
             'type' => $d['amount'] >= $order->remaining ? 'pelunasan' : 'cicilan',
         ]);
+
         return back()->with('ok', 'Pembayaran dicatat');
     }
 
@@ -245,6 +420,7 @@ class CustomOrderController extends Controller
         $s = $r->validate(['status' => 'required|in:baru,desain,produksi,selesai,diambil'])['status'];
         abort_if($s === 'diambil' && ! $order->load('payments')->is_paid, 422, 'Lunasi dulu sebelum barang diambil');
         $order->update(['status' => $s]);
+
         return back()->with('ok', 'Status diperbarui');
     }
 
@@ -282,6 +458,7 @@ class CustomOrderController extends Controller
             });
         } catch (\Throwable $e) {
             report($e);
+
             return redirect()->route('orders.index')->with('error', "Pesanan {$invoice} gagal dihapus.");
         }
 
@@ -293,8 +470,15 @@ class CustomOrderController extends Controller
         return redirect()->route('orders.index')->with('ok', "Pesanan {$invoice} berhasil dihapus.");
     }
 
-    public function invoice(CustomOrder $order) { return $this->pdf($order)->stream("{$order->invoice}.pdf"); }
-    public function download(CustomOrder $order) { return $this->pdf($order)->download("{$order->invoice}.pdf"); }
+    public function invoice(CustomOrder $order)
+    {
+        return $this->pdf($order)->stream("{$order->invoice}.pdf");
+    }
+
+    public function download(CustomOrder $order)
+    {
+        return $this->pdf($order)->download("{$order->invoice}.pdf");
+    }
 
     public function slip(CustomOrder $order)
     {
@@ -320,6 +504,21 @@ class CustomOrderController extends Controller
                             ->only($g['sizes'] ?: array_keys($it['sizes'] ?? []))
                             ->map(fn ($q, $s) => "{$s}:{$q}")->implode(' '),
                     };
+                    if ($it['type'] === 'jersey') {
+                        $detail = ($it['jersey_category_label'] ?? 'Jersey').($detail !== '' ? ', '.$detail : '');
+                        $addons = collect($it['jersey_addons'] ?? [])
+                            ->map(fn (array $addon): string => $addon['label'].' +'.number_format($addon['price'], 0, ',', '.'))
+                            ->implode(', ');
+                        if ($addons !== '') {
+                            $detail = $addons.', '.$detail;
+                        }
+
+                        if (! empty($it['jersey_machine'])) {
+                            $detail = 'Mesin '.($it['jersey_machine'] === 'japan' ? 'Jepang' : 'Cina').', '.$detail;
+                        }
+                    } elseif ($it['type'] === 'baju' && ! empty($it['shirt_category_label'])) {
+                        $detail = 'Kaos '.$it['shirt_category_label'].($detail !== '' ? ', '.$detail : '');
+                    }
                     $lines[] = ['name' => $it['name'], 'size' => $detail, 'qty' => $g['qty'], 'price' => $g['price']];
                 }
             }
@@ -340,7 +539,7 @@ class CustomOrderController extends Controller
         }
 
         return response()->json([
-            'shop' => \App\Support\Brand::shop(), 'address' => env('SHOP_ADDRESS'), 'phone' => env('SHOP_PHONE'),
+            'shop' => Brand::shop(), 'address' => env('SHOP_ADDRESS'), 'phone' => env('SHOP_PHONE'),
             'logo' => $this->logoUrl(),
             'invoice' => $order->invoice, 'date' => $order->created_at->format('d/m/Y H:i'), 'cashier' => $order->cashier->name,
             'items' => $lines,
@@ -370,6 +569,7 @@ class CustomOrderController extends Controller
     private function logoUrl(): ?string
     {
         $f = glob(public_path('images/logo.*'));
+
         return $f ? '/images/'.basename($f[0]).'?v='.filemtime($f[0]) : null;
     }
 
@@ -384,6 +584,18 @@ class CustomOrderController extends Controller
             'Jersey' => 'JSY',
             'Campuran' => 'MIX',
         ][$type] ?? strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $type), 0, 3));
+    }
+
+    private function requireConfiguredPrice(mixed $price, int $itemIndex, string $description): int
+    {
+        if ($price === null) {
+            $itemNumber = $itemIndex + 1;
+            throw ValidationException::withMessages([
+                "items.$itemIndex.type" => "Item $itemNumber ($description): harga belum diatur pada Daftar Harga.",
+            ]);
+        }
+
+        return (int) $price;
     }
 
     private function pdf(CustomOrder $order)

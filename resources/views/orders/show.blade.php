@@ -30,9 +30,18 @@
               <span>Rp {{ number_format($it['subtotal'], 0, ',', '.') }}</span>
             </div>
             <div class="text-xs text-neutral-500">
-              {{ $typeLabel }} &middot; {{ $it['print_type'] }}
+              {{ $it['type'] === 'jersey' ? ($it['jersey_category_label'] ?? 'Jersey') : ($it['type'] === 'baju' && !empty($it['shirt_category_label']) ? 'Kaos · '.$it['shirt_category_label'] : $typeLabel) }} &middot; {{ $it['print_type'] }}
+              @if($it['type'] === 'jersey' && !empty($it['jersey_machine'])) &middot; Mesin {{ $it['jersey_machine'] === 'japan' ? 'Jepang' : 'Cina' }} @endif
               @if($it['type'] === 'bahan_pelanggan') &middot; {{ ($it['press'] ?? true) ? 'sablon + press' : 'sablon saja' }} @endif
             </div>
+            @if($it['type'] === 'jersey' && !empty($it['jersey_addons']))
+              <div class="text-xs text-neutral-600">
+                Tambahan per pcs:
+                @foreach($it['jersey_addons'] as $addon)
+                  {{ $addon['label'] }} (+Rp {{ number_format($addon['price'], 0, ',', '.') }})@if(!$loop->last), @endif
+                @endforeach
+              </div>
+            @endif
             @if(!empty($it['price_groups']) && in_array($it['type'], ['jersey', 'baju']))
               @foreach($it['price_groups'] as $g)
                 <div>{{ implode(', ', $g['sizes']) }}: {{ $g['qty'] }} pcs x Rp {{ number_format($g['price'], 0, ',', '.') }}</div>

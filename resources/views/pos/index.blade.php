@@ -1,34 +1,50 @@
 <x-app-layout>
 <script src="{{ asset('js/printer.js') }}?v={{ filemtime(public_path('js/printer.js')) }}"></script>
 <style>
-  .pos-wrap { display:grid; gap:1.25rem; grid-template-columns:minmax(0,1fr); padding:1rem; max-width:1600px; margin:0 auto; }
-  .pos-grid { display:grid; gap:1rem; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); align-items:start; }
-  .pos-card { background:#fff; border:1px solid #E7E3DA; border-radius:1rem; overflow:hidden; display:flex; flex-direction:column; }
-  /* Foto: tinggi tetap, tidak absolute, jadi tidak pernah menutupi tombol ukuran */
-  .pos-img { position:relative; flex:none; height:170px; overflow:hidden; background:#f1f1ee; }
-  .pos-img img { display:block; width:100%; height:170px; object-fit:cover; max-width:none; }
+  .pos-wrap { display:grid; gap:1.25rem; grid-template-columns:minmax(0,1fr); padding:1rem; max-width:1680px; margin:0 auto; }
+  .pos-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; margin-bottom:1.25rem; }
+  .pos-heading h1 { margin:0; font-size:1.75rem; line-height:1.1; color:#14213D; }
+  .pos-eyebrow { margin-bottom:.35rem; color:#E4572E; font-size:.68rem; font-weight:700; letter-spacing:.14em; }
+  .pos-search { min-height:3.25rem; border-color:#dedbd4; box-shadow:0 3px 12px rgba(20,33,61,.045); }
+  .pos-grid { display:grid; gap:1rem; grid-template-columns:repeat(auto-fill,minmax(155px,1fr)); align-items:stretch; }
+  .pos-card { background:#fff; border:1px solid #e8e5de; border-radius:1.1rem; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 3px 12px rgba(20,33,61,.045); transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+  .pos-card:hover { transform:translateY(-2px); border-color:#d6d1c7; box-shadow:0 10px 24px rgba(20,33,61,.09); }
+  .pos-img { position:relative; flex:none; height:176px; overflow:hidden; background:linear-gradient(145deg,#f8f7f3,#eeece6); }
+  .pos-img img { display:block; width:100%; height:100%; padding:12px; object-fit:contain; max-width:none; }
   .ph { display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; }
-  .pos-img .ph { width:100%; height:170px; }
-  .pos-body { padding:.75rem; display:flex; flex-direction:column; flex:1; }
-  .pos-sizes { position:relative; z-index:1; display:grid; gap:.5rem; grid-template-columns:repeat(auto-fit,minmax(58px,1fr)); margin-top:.5rem; }
+  .pos-img .ph { width:100%; height:100%; }
+  .pos-body { padding:.85rem; display:flex; flex-direction:column; flex:1; }
+  .pos-sizes { position:relative; z-index:1; display:grid; gap:.45rem; grid-template-columns:repeat(auto-fit,minmax(58px,1fr)); margin-top:.55rem; }
+  .pos-sizes button { min-height:76px; background:#fff; }
+  .pos-sizes button:not(:disabled):hover { box-shadow:0 3px 9px rgba(228,87,46,.12); }
   .pos-thumb { flex:none; width:44px; height:44px; overflow:hidden; border-radius:.5rem; background:#f1f1ee; }
   .pos-thumb img { display:block; width:44px; height:44px; object-fit:cover; max-width:none; }
   .pos-thumb .ph { width:44px; height:44px; }
-  @media (max-width:640px){ .pos-img, .pos-img img, .pos-img .ph { height:140px; } }
-  @media (min-width:640px){ .pos-wrap{ padding:1.5rem; } }
-  @media (min-width:1100px){ .pos-wrap{ grid-template-columns:minmax(0,1fr) 400px; } .pos-cart{ position:sticky; top:1.5rem; } }
+  .pos-cart { border-color:#e8e5de; box-shadow:0 8px 26px rgba(20,33,61,.07); }
+  @media (min-width:640px){ .pos-wrap{ padding:1.5rem; } .pos-grid{ grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); } }
+  @media (min-width:1100px){ .pos-wrap{ grid-template-columns:minmax(0,1fr) 390px; gap:1.5rem; padding:2rem; } .pos-cart{ position:sticky; top:1.5rem; } }
+  @media (max-width:480px){ .pos-heading{ align-items:flex-start; flex-direction:column; gap:.4rem; } .pos-img{ height:150px; } .pos-body{ padding:.7rem; } }
 </style>
 <div x-data="pos()" x-init="init()" class="pos-wrap">
 
   <section class="min-w-0">
+    <div class="pos-heading">
+      <div>
+        <p class="pos-eyebrow">PENJUALAN TOKO</p>
+        <h1 class="brand">Kasir</h1>
+        <p class="mt-1 text-sm text-neutral-500">Pilih produk dan ukuran untuk memulai transaksi.</p>
+      </div>
+      <span class="rounded-full border border-[#E7E3DA] bg-white px-3 py-1.5 text-xs font-medium text-neutral-600" x-text="products.length+' produk'"></span>
+    </div>
+
     {{-- Cari / scan --}}
     <div class="flex gap-2 mb-3">
       <div class="relative flex-1">
         <svg viewBox="0 0 24 24" class="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input x-ref="q" x-model="q" @input.debounce.300ms="load()" @keydown.enter.prevent="onEnter()" autofocus autocomplete="off"
-               placeholder="Cari produk atau scan barcode, lalu Enter" class="w-full pl-10 py-3 rounded-xl border-neutral-300 bg-white">
+               placeholder="Cari nama produk atau scan barcode..." class="pos-search w-full pl-10 py-3 rounded-xl bg-white">
       </div>
-      <button @click="startCam()" class="px-4 rounded-xl bg-[#14213D] text-white text-sm font-medium whitespace-nowrap">Scan kamera</button>
+      <button @click="startCam()" class="px-4 rounded-xl bg-[#14213D] text-white text-sm font-semibold whitespace-nowrap shadow-sm transition hover:bg-[#20345d]">Scan kamera</button>
     </div>
 
     {{-- Kategori --}}
@@ -46,7 +62,7 @@
         <span class="px-2.5 py-0.5 rounded-full text-xs font-medium" :class="ready ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'" x-text="statusText"></span>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-xs">
-        <a href="{{ route('pos.pending') }}" class="px-3 py-1 rounded-full border bg-white">Menunggu pembayaran @if($pending)({{ $pending }})@endif</a>
+        <a href="{{ route('pos.pending') }}" class="px-3 py-1 rounded-full border bg-white">Menunggu pembayaran{{ $pending ? ' ('.$pending.')' : '' }}</a>
         <button x-show="mode==='serial' && serialOk && !printerOk" @click="reconnect()" :disabled="busy" class="px-3 py-1 rounded-full bg-[#E4572E] text-white disabled:opacity-40">Sambungkan ulang</button>
         <button @click="openRecent()" class="px-3 py-1 rounded-full border bg-white">Riwayat struk</button>
         <button x-show="lastReceipt" @click="reprint()" class="px-3 py-1 rounded-full border bg-white">Cetak ulang struk terakhir</button>
@@ -64,19 +80,19 @@
     <p x-show="error" x-text="error" class="mb-3 text-sm text-[#E4572E]"></p>
     <p x-show="notice" x-text="notice" class="mb-3 text-sm text-emerald-700"></p>
 
-    <p x-show="!products.length" class="text-sm text-neutral-500">Produk tidak ditemukan. Tambah produk di menu Stok Barang.</p>
+    <p x-show="!products.length" class="text-sm text-neutral-500">Produk tidak ditemukan, belum dipilihkan item Daftar Harga, atau harga ganda belum diatur. Periksa Stok Barang dan Daftar Harga.</p>
 
     {{-- Katalog dengan foto --}}
-    <div class="pos-grid" :style="ready ? '' : 'opacity:.45'">
+    <div class="pos-grid">
       <template x-for="p in products" :key="p.id">
         <div class="pos-card">
           <div class="pos-img">
-            <template x-if="p.image"><img :src="p.image" :alt="p.name" loading="lazy"></template>
+            <template x-if="p.image"><img :src="p.image" :alt="p.name" loading="lazy" decoding="async" x-on:error="p.image=null"></template>
             <template x-if="!p.image"><div class="ph" style="font-size:2.25rem" :style="'background:'+tone(p.name)" x-text="initials(p.name)"></div></template>
-            <span class="absolute top-2 left-2 text-[11px] px-2 py-0.5 rounded-full bg-white/90 font-medium" x-text="p.category"></span>
+            <span class="absolute top-2 left-2 text-[11px] px-2.5 py-1 rounded-full bg-white/95 shadow-sm font-semibold text-[#14213D]" x-text="p.category"></span>
           </div>
           <div class="pos-body">
-            <div class="font-semibold leading-snug" x-text="p.name"></div>
+            <div class="font-semibold leading-snug text-[#14213D]" x-text="p.name"></div>
             <div class="text-xs text-neutral-500 mb-2" x-text="range(p)"></div>
             <div class="pos-sizes">
               <template x-for="v in p.variants" :key="v.id">
@@ -106,7 +122,7 @@
       <template x-for="(i,idx) in cart" :key="i.id">
         <div class="flex items-center gap-3 py-2 border-b last:border-0">
           <div class="pos-thumb">
-            <template x-if="i.image"><img :src="i.image"></template>
+            <template x-if="i.image"><img :src="i.image" :alt="i.name" x-on:error="i.image=null"></template>
             <template x-if="!i.image"><div class="ph" style="font-size:.75rem" :style="'background:'+tone(i.name)" x-text="initials(i.name)"></div></template>
           </div>
           <div class="flex-1 min-w-0 text-sm">

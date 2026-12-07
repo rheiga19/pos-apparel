@@ -3,7 +3,7 @@
 /*
  * DAFTAR HARGA BAJU SABLON DTF (tampil di menu "Daftar Harga" untuk semua akun)
  *
- * Cara mengubah harga: edit teks di file ini, simpan, lalu refresh halaman (Ctrl+F5).
+ * Harga di bawah ini menjadi nilai awal; admin dapat mengubahnya dari halaman Daftar Harga.
  * Tiap baris: 'name' (nama), 'price' (harga, tulis apa adanya), 'note' (catatan, boleh kosong).
  * 'addon' = tambahan sablon untuk kelompok itu, 'notes' = catatan di bawah kelompok.
  *
@@ -40,6 +40,7 @@ return [
             'title' => 'Kaos 24s',
             'items' => [
                 ['name' => '24s Pendek Polos', 'price' => 'Rp 65.000 / pcs', 'note' => 'Bebas warna, ukuran S - XL'],
+                ['name' => 'Kaos Sablon 24s Cotton Combed Pendek', 'price' => 'Rp 85.000 / pcs', 'note' => 'Sudah termasuk sablon depan dan belakang'],
                 ['name' => '24s Panjang Polos', 'price' => 'Rp 70.000 / pcs', 'note' => 'Bebas warna, ukuran S - XL'],
             ],
             'addon' => ['name' => 'Sablon A3 belakang atau depan', 'price' => 'Rp 15.000 / Rp 20.000', 'note' => '+ logo depan'],
@@ -67,6 +68,17 @@ return [
             'items' => [
                 ['name' => 'Topi polos', 'price' => 'Rp 30.000'],
                 ['name' => 'Topi + sablon (1 pcs)', 'price' => 'Rp 40.000 / Rp 50.000'],
+            ],
+        ],
+        [
+            'title' => 'Layanan custom',
+            'items' => [
+                [
+                    'name' => 'Sablon + press Baju + cetak',
+                    'price' => 'Rp 20.000 / pcs',
+                    'note' => 'Biaya tambahan per kaos untuk pesanan Baju + cetak dari stok toko.',
+                    'stock_selectable' => false,
+                ],
             ],
         ],
         [

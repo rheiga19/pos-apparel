@@ -9,11 +9,11 @@
     $keep = fn ($kind) => array_filter(['kind' => $kind, 'category' => request('category'), 'q' => request('q')]);
 
     // Alasan barang belum tampil di kasir (null = seharusnya tampil)
-    $kasirWhy = function ($p) {
+    $kasirWhy = function ($p) use ($posAvailability) {
         if ($p->kind !== 'jual') return 'Jenis stok bukan Display';
         if (! $p->active) return 'Kotak "Tampil di kasir" belum dicentang';
         if ($p->variants->isEmpty()) return 'Belum ada warna dan ukuran';
-        if ($p->variants->where('sell_price', '>', 0)->isEmpty()) return 'Harga jual masih Rp 0';
+        if (! ($posAvailability[$p->id] ?? false)) return 'Harga belum cocok atau belum diatur manual';
         if ($p->variants->sum('stock') <= 0) return 'Stok habis semua';
         return null;
     };
@@ -33,6 +33,7 @@
         @if($canEdit) Semua stok ada di sini: display, polos (bahan cetak), dan yang sudah disablon. Belanja masuk ke sini setelah divalidasi.
         @else Daftar ini hanya untuk melihat stok: barang display, polos yang ready (warna dan ukuran), dan yang sudah disablon.
         @endif
+        Harga jual mengikuti item yang dipilih dari Daftar Harga saat membuat barang Display.
       </p>
     </div>
     @if($canEdit)
@@ -85,11 +86,21 @@
             <datalist id="cats">@foreach($all as $c)<option value="{{ $c->name }}">@endforeach</datalist></label>
           <label class="text-sm font-medium md:col-span-2">Nama barang / desain
             <input name="name" required class="w-full rounded-lg border-neutral-300 font-normal" placeholder="Kaos Polos Cotton 30s, Kemeja Flannel, Denim Slim ..."></label>
+          <label class="text-sm font-medium md:col-span-2" x-show="kind==='jual' || kind==='polos'">Harga dari Daftar Harga
+            <select name="pos_price_item_key" :required="kind==='jual' || kind==='polos'" class="w-full rounded-lg border-neutral-300 font-normal">
+              <option value="">Pilih item harga terlebih dahulu</option>
+              @foreach($priceListOptions as $priceItem)
+                <option value="{{ $priceItem['key'] }}" @selected(old('pos_price_item_key') === $priceItem['key'])>{{ $priceItem['name'] }} — {{ $priceItem['price'] }} ({{ $priceItem['section'] }})</option>
+              @endforeach
+            </select>
+            <span class="mt-1 block text-xs font-normal text-neutral-500" x-show="kind==='jual'">Harga POS mengikuti pilihan ini. Jika item belum ada, tambahkan ke Daftar Harga terlebih dahulu.</span>
+            <span class="mt-1 block text-xs font-normal text-neutral-500" x-show="kind==='polos'">Pilih harga bahan tanpa sablon, misalnya 24s Pendek Polos. Pesanan Baju + cetak otomatis menambahkan biaya sablon + press dari Daftar Harga.</span>
+          </label>
           <p class="md:col-span-2 text-xs text-neutral-600" x-text="{jual:'Display: muncul di halaman Kasir dan bisa dijual.', polos:'Polos: bahan untuk pesanan custom. Tidak muncul di Kasir, tapi kasir bisa melihat stoknya.', sablon:'Sudah disablon: stok barang jadi bersablon. Tidak muncul di Kasir, kasir bisa melihat stoknya.'}[kind]"></p>
           {{-- Selalu kirim nilai "active": 1 kalau Display dan dicentang, 0 untuk jenis lain --}}
           <div class="md:col-span-2" x-show="kind==='jual'">
             <label class="text-sm flex items-center gap-2"><input type="checkbox" x-model="showInPos" class="rounded"> Tampil di kasir</label>
-            <p class="text-xs text-amber-700 mt-1" x-show="showInPos && (allSell <= 0)">Harga jual masih 0. Barang dengan harga jual Rp 0 tidak akan tampil di kasir, isi harga jual di Langkah 1.</p>
+            <p class="text-xs text-amber-700 mt-1" x-show="showInPos">Pilih harga akhir dari Daftar Harga; nama barang stok boleh berbeda. Harga dengan nominal ganda tetap perlu diatur manual per varian.</p>
             <p class="text-xs text-amber-700 mt-1" x-show="showInPos && (allStock <= 0)">Stok awal masih 0. Kasir tidak menampilkan barang yang stoknya habis, isi stok di Langkah 2 atau lewat Belanja.</p>
           </div>
           <input type="hidden" name="active" :value="(kind === 'jual' && showInPos) ? 1 : 0">
@@ -111,7 +122,6 @@
         </div>
         <div class="flex flex-wrap items-end gap-2">
           <label>Harga beli<input type="number" min="0" x-model.number="allBuy" class="block w-32 rounded-lg border-neutral-300"></label>
-          <label>Harga jual<input type="number" min="0" x-model.number="allSell" class="block w-32 rounded-lg border-neutral-300"></label>
           <label>Stok awal<input type="number" min="0" x-model.number="allStock" class="block w-24 rounded-lg border-neutral-300"></label>
           <button type="button" @click="generate()" class="px-3 py-2 rounded-lg bg-[#14213D] text-white">Buat baris</button>
           <button type="button" @click="fill()" class="px-3 py-2 rounded-lg border bg-white">Terapkan ke semua baris</button>
@@ -139,10 +149,10 @@
       </div>
 
       <details class="text-sm">
-        <summary class="cursor-pointer font-medium">Detail baris (atur harga beli dan jual per baris, hapus baris)</summary>
+        <summary class="cursor-pointer font-medium">Detail baris (atur harga beli per baris, hapus baris)</summary>
         <div class="overflow-x-auto mt-2">
           <table class="w-full text-sm">
-            <thead><tr class="text-left"><th class="py-2 px-2">Pakai</th><th class="px-2">Warna</th><th class="px-2">Ukuran</th><th class="px-2">Harga beli</th><th class="px-2">Harga jual</th><th class="px-2">Stok awal</th><th></th></tr></thead>
+            <thead><tr class="text-left"><th class="py-2 px-2">Pakai</th><th class="px-2">Warna</th><th class="px-2">Ukuran</th><th class="px-2">Harga beli</th><th class="px-2">Stok awal</th><th></th></tr></thead>
             <tbody>
               <template x-for="(r,i) in rows" :key="i">
                 <tr class="border-t">
@@ -150,7 +160,6 @@
                   <td class="px-2"><input :name="`variants[${i}][color]`" x-model="r.color" :disabled="!r.on" class="w-28 rounded-lg border-neutral-300 py-1"></td>
                   <td class="px-2"><input :name="`variants[${i}][size]`" x-model="r.size" :disabled="!r.on" class="w-24 rounded-lg border-neutral-300 py-1"></td>
                   <td class="px-2"><input type="number" min="0" :name="`variants[${i}][buy_price]`" x-model.number="r.buy" :disabled="!r.on" class="w-28 rounded-lg border-neutral-300 py-1"></td>
-                  <td class="px-2"><input type="number" min="0" :name="`variants[${i}][sell_price]`" x-model.number="r.sell" :disabled="!r.on" class="w-28 rounded-lg border-neutral-300 py-1"></td>
                   <td class="px-2"><input type="number" min="0" :name="`variants[${i}][stock]`" x-model.number="r.stock" :disabled="!r.on" class="w-20 rounded-lg border-neutral-300 py-1"></td>
                   <td><button type="button" @click="rows.splice(i,1)" class="text-[#E4572E] text-xs">Hapus</button></td>
                 </tr>
@@ -176,6 +185,8 @@
             $colors = $p->variants->map(fn ($v) => (string) $v->color)->unique()->sort()->values();
             $cell = fn ($c, $s) => $p->variants->first(fn ($v) => (string) $v->color === $c && $v->size === $s);
             $why = $kasirWhy($p);
+            $matchingPriceItem = collect($priceListOptions)->first(fn ($item) => $item['name'] === $p->name);
+            $selectedPriceItemKey = $p->pos_price_item_key ?: ($matchingPriceItem['key'] ?? '');
         @endphp
         <div class="bg-white border rounded-2xl overflow-hidden">
           <div class="flex gap-4 p-4 items-start">
@@ -245,12 +256,12 @@
                    @change="if ($event.target.dataset.role === 'all') bulkToggleGroup($event.target); st = bulkState($root)">
                 <div class="overflow-x-auto">
                   <table class="w-full text-sm">
-                    <thead><tr class="text-left text-xs text-neutral-500"><th class="py-1 pr-2 w-8"></th><th class="pr-2">Ukuran</th><th class="pr-2">SKU</th><th class="pr-2">Stok (koreksi)</th><th class="pr-2">Harga beli</th><th class="pr-2">Harga jual</th><th class="pr-2">Stok min.</th></tr></thead>
+                    <thead><tr class="text-left text-xs text-neutral-500"><th class="py-1 pr-2 w-8"></th><th class="pr-2">Ukuran</th><th class="pr-2">SKU</th><th class="pr-2">Stok (koreksi)</th><th class="pr-2">Harga beli</th><th class="pr-2">Stok min.</th></tr></thead>
                     @foreach($p->variants->groupBy(fn ($v) => (string) $v->color)->sortKeys() as $colorName => $vs)
                       <tbody data-group>
                         <tr class="bg-neutral-100 border-t">
                           <td class="py-1.5 pl-1 pr-2"><input type="checkbox" data-role="all" class="rounded" title="Centang semua ukuran warna ini"></td>
-                          <td colspan="4" class="font-semibold">{{ $colorName === '' ? 'Tanpa warna' : $colorName }} <span class="font-normal text-xs text-neutral-500">&middot; {{ $vs->count() }} ukuran &middot; stok {{ $vs->sum('stock') }}</span></td>
+                          <td colspan="3" class="font-semibold">{{ $colorName === '' ? 'Tanpa warna' : $colorName }} <span class="font-normal text-xs text-neutral-500">&middot; {{ $vs->count() }} ukuran &middot; stok {{ $vs->sum('stock') }}</span></td>
                           <td colspan="2" class="text-right pr-2 whitespace-nowrap">
                             <button type="button" @click="bulkRun($root, 'save', $el.closest('tbody'))" class="px-2.5 py-1 rounded-lg bg-[#14213D] text-white text-xs font-medium">Simpan warna</button>
                             <button type="button" @click="bulkRun($root, 'delete', $el.closest('tbody'))" class="px-2.5 py-1 rounded-lg bg-red-600 text-white text-xs font-medium">Hapus warna</button>
@@ -263,7 +274,6 @@
                             <td class="pr-2 text-neutral-500">{{ $v->sku }}</td>
                             <td class="pr-2"><input type="number" min="0" name="stock" value="{{ $v->stock }}" data-orig="{{ $v->stock }}" class="w-20 rounded-lg border-neutral-300 py-1 text-sm"></td>
                             <td class="pr-2">{{ $rp($v->buy_price) }}</td>
-                            <td class="pr-2"><input type="number" min="0" name="sell_price" value="{{ $v->sell_price }}" data-orig="{{ $v->sell_price }}" class="w-24 rounded-lg border-neutral-300 py-1 text-sm {{ $v->sell_price <= 0 ? 'border-red-400 bg-red-50' : '' }}"></td>
                             <td class="pr-2"><input type="number" min="0" name="min_stock" value="{{ $v->min_stock }}" data-orig="{{ $v->min_stock }}" class="w-16 rounded-lg border-neutral-300 py-1 text-sm"></td>
                           </tr>
                         @endforeach
@@ -275,7 +285,7 @@
                 <div class="bulk-bar mt-2 flex flex-wrap items-center gap-2 rounded-xl border bg-white p-2 shadow-sm">
                   <button type="button" @click="bulkRun($root, 'save', null)" :disabled="st.dirty === 0" class="px-4 py-1.5 rounded-lg bg-[#14213D] text-white font-medium disabled:opacity-40">Simpan yang dicentang (<span x-text="st.dirty"></span>)</button>
                   <button type="button" @click="bulkRun($root, 'delete', null)" :disabled="st.chk === 0" class="px-4 py-1.5 rounded-lg bg-red-600 text-white font-medium disabled:opacity-40">Hapus yang dicentang (<span x-text="st.chk"></span>)</button>
-                  <span class="text-xs text-neutral-600" data-msg>Mengubah angka otomatis mencentang barisnya (kuning = belum disimpan). Centang kotak warna untuk memilih semua ukuran warna itu. Kotak harga jual merah = harga Rp 0, tidak akan tampil di kasir.</span>
+                  <span class="text-xs text-neutral-600" data-msg>Mengubah angka otomatis mencentang barisnya (kuning = belum disimpan). Centang kotak warna untuk memilih semua ukuran warna itu. Harga jual selalu mengikuti Daftar Harga.</span>
                 </div>
               </div>
 
@@ -283,7 +293,7 @@
 
               {{-- Tambah warna / ukuran serentak --}}
               <form method="POST" action="{{ route('variants.store', $p) }}" class="rounded-xl bg-neutral-50 border p-3 space-y-3"
-                    x-data="variantForm({{ (int) ($p->variants->first()->buy_price ?? 0) }}, {{ (int) ($p->variants->first()->sell_price ?? 0) }})">@csrf
+                    x-data="variantForm({{ (int) ($p->variants->first()->buy_price ?? 0) }})">@csrf
                 <div class="font-medium">Tambah warna / ukuran (bisa banyak sekaligus)</div>
                 <div class="grid md:grid-cols-2 gap-3">
                   <label>Warna (pisahkan dengan koma, kosongkan kalau tanpa warna)
@@ -300,7 +310,6 @@
                 </div>
                 <div class="flex flex-wrap items-end gap-2">
                   <label>Harga beli<input type="number" min="0" x-model.number="allBuy" class="block w-32 rounded-lg border-neutral-300 py-1"></label>
-                  <label>Harga jual<input type="number" min="0" x-model.number="allSell" class="block w-32 rounded-lg border-neutral-300 py-1"></label>
                   <label>Stok awal<input type="number" min="0" x-model.number="allStock" class="block w-24 rounded-lg border-neutral-300 py-1"></label>
                   <button type="button" @click="generate()" class="px-3 py-1.5 rounded-lg bg-[#14213D] text-white">Buat baris</button>
                   <button type="button" @click="fill()" class="px-3 py-1.5 rounded-lg border bg-white">Terapkan ke semua baris</button>
@@ -328,7 +337,7 @@
                   <summary class="cursor-pointer font-medium">Detail baris (harga per baris, hapus baris)</summary>
                   <div class="overflow-x-auto mt-2">
                     <table class="w-full text-sm">
-                      <thead><tr class="text-left"><th class="py-1 px-2">Pakai</th><th class="px-2">Warna</th><th class="px-2">Ukuran</th><th class="px-2">Harga beli</th><th class="px-2">Harga jual</th><th class="px-2">Stok awal</th><th></th></tr></thead>
+                    <thead><tr class="text-left"><th class="py-1 px-2">Pakai</th><th class="px-2">Warna</th><th class="px-2">Ukuran</th><th class="px-2">Harga beli</th><th class="px-2">Stok awal</th><th></th></tr></thead>
                       <tbody>
                         <template x-for="(r,i) in rows" :key="i">
                           <tr class="border-t">
@@ -336,7 +345,6 @@
                             <td class="px-2"><input :name="`variants[${i}][color]`" x-model="r.color" :disabled="!r.on" class="w-28 rounded-lg border-neutral-300 py-1"></td>
                             <td class="px-2"><input :name="`variants[${i}][size]`" x-model="r.size" :disabled="!r.on" class="w-24 rounded-lg border-neutral-300 py-1"></td>
                             <td class="px-2"><input type="number" min="0" :name="`variants[${i}][buy_price]`" x-model.number="r.buy" :disabled="!r.on" class="w-28 rounded-lg border-neutral-300 py-1"></td>
-                            <td class="px-2"><input type="number" min="0" :name="`variants[${i}][sell_price]`" x-model.number="r.sell" :disabled="!r.on" class="w-28 rounded-lg border-neutral-300 py-1"></td>
                             <td class="px-2"><input type="number" min="0" :name="`variants[${i}][stock]`" x-model.number="r.stock" :disabled="!r.on" class="w-20 rounded-lg border-neutral-300 py-1"></td>
                             <td><button type="button" @click="rows.splice(i,1)" class="text-[#E4572E] text-xs">Hapus</button></td>
                           </tr>
@@ -362,6 +370,14 @@
                   <select name="kind" x-model="kind" @change="if (kind === 'jual') active = true" class="block rounded-lg border-neutral-300 py-1">
                     @foreach($kinds as $k => $label)<option value="{{ $k }}" @selected($p->kind === $k)>{{ $label }}</option>@endforeach
                   </select></label>
+                <label x-show="kind === 'jual' || kind === 'polos'">Harga dari Daftar Harga
+                  <select name="pos_price_item_key" :required="kind === 'jual' || kind === 'polos'" class="block max-w-sm rounded-lg border-neutral-300 py-1">
+                    <option value="">Pilih item harga</option>
+                    @foreach($priceListOptions as $priceItem)
+                      <option value="{{ $priceItem['key'] }}" @selected($selectedPriceItemKey === $priceItem['key'])>{{ $priceItem['name'] }} — {{ $priceItem['price'] }} ({{ $priceItem['section'] }})</option>
+                    @endforeach
+                  </select>
+                </label>
                 <label>Foto baru<input type="file" name="image" accept="image/*" class="block text-xs"></label>
                 @if($p->image)<label class="flex items-center gap-1"><input type="checkbox" name="remove_image" value="1" class="rounded"> Hapus foto</label>@endif
                 <label class="flex items-center gap-1" x-show="kind === 'jual'"><input type="checkbox" x-model="active" class="rounded"> Tampil di kasir</label>
@@ -492,22 +508,22 @@ function matrixMethods() {
   };
 }
 
-function variantForm(buy = 0, sell = 0) {
+function variantForm(buy = 0) {
   return {
     ...matrixMethods(),
     colors: '',
     sizeOpts: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'All Size'], sizesOn: [],
-    rows: [], allBuy: buy, allSell: sell, allStock: 0,
+    rows: [], allBuy: buy, allStock: 0,
     toggleSize(s) { const i = this.sizesOn.indexOf(s); if (i >= 0) this.sizesOn.splice(i, 1); else this.sizesOn.push(s); },
     generate() {
       const cs = this.colors.split(',').map(c => c.trim()).filter(Boolean);
       const colors = cs.length ? cs : [''];
       const rows = [];
-      colors.forEach(c => this.sizeOpts.filter(s => this.sizesOn.includes(s)).forEach(s => rows.push({ color: c, size: s, on: true, buy: this.allBuy, sell: this.allSell, stock: this.allStock || 0 })));
+      colors.forEach(c => this.sizeOpts.filter(s => this.sizesOn.includes(s)).forEach(s => rows.push({ color: c, size: s, on: true, buy: this.allBuy, stock: this.allStock || 0 })));
       this.rows = rows;
     },
-    fill() { this.rows.forEach(r => { if (this.allBuy) r.buy = this.allBuy; if (this.allSell) r.sell = this.allSell; if (this.allStock) r.stock = this.allStock; }); },
-    addRow() { this.rows.push({ color: '', size: '', on: true, buy: this.allBuy, sell: this.allSell, stock: this.allStock || 0 }); },
+    fill() { this.rows.forEach(r => { if (this.allBuy) r.buy = this.allBuy; if (this.allStock) r.stock = this.allStock; }); },
+    addRow() { this.rows.push({ color: '', size: '', on: true, buy: this.allBuy, stock: this.allStock || 0 }); },
   };
 }
 
@@ -516,18 +532,18 @@ function stockForm() {
     ...matrixMethods(),
     preview: null, kind: 'jual', showInPos: true, colors: '',
     sizeOpts: ['S', 'M', 'L', 'XL', 'XXL', '3XL', 'All Size'], sizesOn: ['S', 'M', 'L', 'XL', 'XXL'],
-    rows: [], allBuy: 0, allSell: 0, allStock: 0,
+    rows: [], allBuy: 0, allStock: 0,
     pick(e) { const f = e.target.files[0]; this.preview = f ? URL.createObjectURL(f) : null; },
     toggleSize(s) { const i = this.sizesOn.indexOf(s); if (i >= 0) this.sizesOn.splice(i, 1); else this.sizesOn.push(s); },
     generate() {
       const cs = this.colors.split(',').map(c => c.trim()).filter(Boolean);
       const colors = cs.length ? cs : [''];
       const rows = [];
-      colors.forEach(c => this.sizeOpts.filter(s => this.sizesOn.includes(s)).forEach(s => rows.push({ color: c, size: s, on: true, buy: this.allBuy, sell: this.allSell, stock: this.allStock || 0 })));
+      colors.forEach(c => this.sizeOpts.filter(s => this.sizesOn.includes(s)).forEach(s => rows.push({ color: c, size: s, on: true, buy: this.allBuy, stock: this.allStock || 0 })));
       this.rows = rows;
     },
-    fill() { this.rows.forEach(r => { if (this.allBuy) r.buy = this.allBuy; if (this.allSell) r.sell = this.allSell; if (this.allStock) r.stock = this.allStock; }); },
-    addRow() { this.rows.push({ color: '', size: '', on: true, buy: this.allBuy, sell: this.allSell, stock: this.allStock || 0 }); },
+    fill() { this.rows.forEach(r => { if (this.allBuy) r.buy = this.allBuy; if (this.allStock) r.stock = this.allStock; }); },
+    addRow() { this.rows.push({ color: '', size: '', on: true, buy: this.allBuy, stock: this.allStock || 0 }); },
   };
 }
 </script>
