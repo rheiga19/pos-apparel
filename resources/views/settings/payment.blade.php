@@ -12,7 +12,7 @@
 <div class="max-w-2xl mx-auto p-4 lg:p-6 space-y-5">
   <div>
     <h1 class="text-2xl font-bold">Pengaturan pembayaran</h1>
-    <p class="text-sm text-neutral-600">Data ini tampil di layar kasir saat pelanggan membayar dengan QRIS atau transfer.</p>
+    <p class="text-sm text-neutral-600">Data QRIS dan rekening tampil di layar kasir. Nomor rekening juga dicantumkan pada invoice yang belum lunas.</p>
   </div>
 
   @if(session('ok'))<div class="p-3 rounded-xl bg-green-50 text-green-800 text-sm">{{ session('ok') }}</div>@endif

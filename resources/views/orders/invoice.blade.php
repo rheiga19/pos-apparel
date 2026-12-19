@@ -178,6 +178,15 @@
         <tr><td class="muted">Belum ada pembayaran</td><td></td></tr>
       @endforelse
     </table>
+    @if(!$order->is_paid && !empty($payment['bank_account']))
+      <br>
+      <div class="box">
+        <b>Pembayaran transfer</b><br>
+        @if($payment['bank_name'])Bank: {{ $payment['bank_name'] }}<br>@endif
+        No. rekening: <b>{{ $payment['bank_account'] }}</b><br>
+        @if($payment['bank_holder'])Atas nama: {{ $payment['bank_holder'] }}@endif
+      </div>
+    @endif
   </td>
   <td style="width:5%"></td>
   <td style="vertical-align:top">

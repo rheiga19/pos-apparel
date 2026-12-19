@@ -600,6 +600,9 @@ class CustomOrderController extends Controller
 
     private function pdf(CustomOrder $order)
     {
-        return Pdf::loadView('orders.invoice', ['order' => $order->load('payments', 'cashier')])->setPaper('a4');
+        return Pdf::loadView('orders.invoice', [
+            'order' => $order->load('payments', 'cashier'),
+            'payment' => Setting::payment(),
+        ])->setPaper('a4');
     }
 }
