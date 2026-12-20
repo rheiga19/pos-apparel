@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Pengaturan Pembayaran</x-slot>
 @php
   $qrisUrl = $pay['qris_image_url'] ?? null;
   // Pakai alamat relatif (/storage/...) supaya gambar tetap tampil walau APP_URL di .env
@@ -12,7 +13,7 @@
 <div class="max-w-2xl mx-auto p-4 lg:p-6 space-y-5">
   <div>
     <h1 class="text-2xl font-bold">Pengaturan pembayaran</h1>
-    <p class="text-sm text-neutral-600">Data ini tampil di layar kasir saat pelanggan membayar dengan QRIS atau transfer.</p>
+    <p class="text-sm text-neutral-600">Data QRIS dan rekening tampil di layar kasir. Nomor rekening juga dicantumkan pada invoice yang belum lunas.</p>
   </div>
 
   @if(session('ok'))<div class="p-3 rounded-xl bg-green-50 text-green-800 text-sm">{{ session('ok') }}</div>@endif
@@ -23,7 +24,7 @@
 
     <section class="space-y-2">
       <h2 class="font-semibold">QRIS toko</h2>
-      <div class="flex items-start gap-4">
+      <div class="flex flex-col sm:flex-row items-start gap-4">
         <div class="w-40 h-40 rounded-xl border bg-neutral-50 overflow-hidden flex items-center justify-center text-xs text-neutral-400 text-center shrink-0">
           {{-- Pratinjau file yang baru dipilih --}}
           <img x-show="preview" :src="preview" alt="Pratinjau QRIS" class="w-full h-full object-contain">
@@ -39,7 +40,7 @@
             @endif
           </div>
         </div>
-        <div class="space-y-2 text-sm">
+        <div class="min-w-0 w-full flex-1 space-y-2 text-sm sm:w-auto">
           <input type="file" name="qris_image" accept="image/*" @change="const f=$event.target.files[0]; preview = f ? URL.createObjectURL(f) : null">
           @if($qrisSrc)<label class="flex items-center gap-2"><input type="checkbox" name="remove_qris" value="1" class="rounded"> Hapus gambar QRIS</label>@endif
           <p class="text-xs text-neutral-500">Unggah gambar QRIS statis toko (unduh dari aplikasi merchant bank atau e-wallet Anda). Pelanggan mengetik nominal sendiri saat membayar.</p>

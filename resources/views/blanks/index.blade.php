@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Stok Polos</x-slot>
 @php $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.'); @endphp
 <div class="max-w-5xl mx-auto p-4 lg:p-6 space-y-5">
   <div class="flex flex-wrap items-center justify-between gap-3">

@@ -7,7 +7,6 @@
   .grid { display:flex; flex-wrap:wrap; gap:4mm; }
   .label { width:48mm; height:28mm; border:1px dashed #999; padding:1.5mm 2mm; box-sizing:border-box; text-align:center; overflow:hidden; page-break-inside:avoid; }
   .label .n { font-size:9px; font-weight:bold; line-height:1.15; max-height:2.3em; overflow:hidden; }
-  .label .p { font-size:11px; font-weight:bold; }
   .label svg { width:100%; height:11mm; }
   .label .s { font-size:8px; }
   @page { margin: 6mm; }
@@ -30,7 +29,6 @@
       <div class="n">{{ $v->product->name }}{{ $v->color ? ' / '.$v->color : '' }} / {{ $v->size }}</div>
       <svg class="barcode" jsbarcode-value="{{ $v->sku }}" jsbarcode-format="CODE128" jsbarcode-displayvalue="false" jsbarcode-margin="0" jsbarcode-height="40"></svg>
       <div class="s">{{ $v->sku }}</div>
-      <div class="p">Rp {{ number_format($v->sell_price, 0, ',', '.') }}</div>
     </div>
   @endforeach
 </div>

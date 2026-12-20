@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Kas Harian</x-slot>
 @php
     $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.');
     $methods = \App\Models\Sale::METHODS;

@@ -17,6 +17,15 @@
   @if($order->deadline)Estimasi: {{ $order->deadline->format('d/m/Y') }}<br>@endif
   <hr>
   {{ $order->product }}<br>
+  @foreach(($order->items ?? []) as $item)
+    @if(($item['type'] ?? null) === 'jersey' && !empty($item['jersey_addons']))
+      Tambahan per pcs:
+      @foreach($item['jersey_addons'] as $addon)
+        {{ $addon['label'] }} (+{{ number_format($addon['price'], 0, ',', '.') }})@if(!$loop->last), @endif
+      @endforeach
+      <br>
+    @endif
+  @endforeach
   @foreach($order->sizes as $s => $q){{ $s }}:{{ $q }} @endforeach<br>
   {{ $order->qty }} pcs x {{ number_format($order->price_per_pcs, 0, ',', '.') }}
   <hr>

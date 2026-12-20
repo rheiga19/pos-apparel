@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Pengaturan Printer</x-slot>
 <script src="{{ asset('js/printer.js') }}?v={{ filemtime(public_path('js/printer.js')) }}"></script>
 <div x-data="printerPage()" x-init="init()" class="max-w-3xl mx-auto p-4 lg:p-6 space-y-5">
   <div class="flex flex-wrap items-center justify-between gap-3">

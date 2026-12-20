@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Catat Belanja</x-slot>
 @php
     $short = ['jual' => 'Display', 'polos' => 'Polos', 'sablon' => 'Sudah disablon'];
     $opts = $variants->map(fn ($v) => [

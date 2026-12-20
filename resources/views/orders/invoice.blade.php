@@ -83,9 +83,17 @@
           <td>
             <b>{{ $it['name'] ?? '-' }}</b><br>
             <span class="muted">
-              {{ $typeLabels[$type] ?? $type }}@if(!empty($it['print_type'])) &middot; {{ $it['print_type'] }}@endif
+              {{ $type === 'jersey' ? ($it['jersey_category_label'] ?? 'Jersey') : ($type === 'baju' && !empty($it['shirt_category_label']) ? 'Kaos · '.$it['shirt_category_label'] : ($typeLabels[$type] ?? $type)) }}@if(!empty($it['print_type'])) &middot; {{ $it['print_type'] }}@endif
+              @if($type === 'jersey' && !empty($it['jersey_machine'])) &middot; Mesin {{ $it['jersey_machine'] === 'japan' ? 'Jepang' : 'Cina' }}@endif
               @if($type === 'bahan_pelanggan') &middot; {{ ($it['press'] ?? true) ? 'sablon + press' : 'sablon saja' }}@endif
             </span>
+            @if($type === 'jersey' && !empty($it['jersey_addons']))
+              <br><span class="muted">Tambahan per pcs:
+                @foreach($it['jersey_addons'] as $addon)
+                  {{ $addon['label'] }} (+{{ $rp($addon['price']) }})@if(!$loop->last), @endif
+                @endforeach
+              </span>
+            @endif
             @if(in_array($type, ['jersey', 'baju']) && !empty($sizes))
               <br><span class="muted">Ukuran: @foreach($sizes as $s => $q){{ $s }}: {{ $q }}@if(!$loop->last), @endif @endforeach</span>
             @endif
@@ -170,6 +178,15 @@
         <tr><td class="muted">Belum ada pembayaran</td><td></td></tr>
       @endforelse
     </table>
+    @if(!$order->is_paid && !empty($payment['bank_account']))
+      <br>
+      <div class="box">
+        <b>Pembayaran transfer</b><br>
+        @if($payment['bank_name'])Bank: {{ $payment['bank_name'] }}<br>@endif
+        No. rekening: <b>{{ $payment['bank_account'] }}</b><br>
+        @if($payment['bank_holder'])Atas nama: {{ $payment['bank_holder'] }}@endif
+      </div>
+    @endif
   </td>
   <td style="width:5%"></td>
   <td style="vertical-align:top">

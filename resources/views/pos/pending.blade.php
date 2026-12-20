@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Menunggu Pembayaran</x-slot>
 <script src="{{ asset('js/printer.js') }}?v={{ filemtime(public_path('js/printer.js')) }}"></script>
 @php $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.'); @endphp
 <div x-data="pendingPage()" class="max-w-3xl mx-auto p-4 lg:p-6 space-y-4">

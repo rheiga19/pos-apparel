@@ -1,6 +1,14 @@
 <?php
 
-use App\Http\Controllers\{CashController, CustomOrderController, SettingController, PosController, ProductController, ProfileController, PurchaseController, ReportController, UserController};
+use App\Http\Controllers\CashController;
+use App\Http\Controllers\CustomOrderController;
+use App\Http\Controllers\PosController;
+use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SettingController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('pos.index'));
@@ -25,7 +33,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/pos/sales/{sale}/cancel-pending', [PosController::class, 'cancelPending'])->name('pos.cancelPending');
         Route::get('/pos/test-print', [PosController::class, 'testPrint'])->name('pos.test');
         Route::get('/printer', fn () => view('printer.index'))->name('printer.index');
-        Route::get('/price-list', fn () => view('pricelist.index', ['list' => config('pricelist')]))->name('pricelist.index');
+        Route::get('/price-list', [SettingController::class, 'priceList'])->name('pricelist.index');
         // Stok Barang bisa dilihat semua role (kasir hanya melihat, tanpa harga beli)
         Route::get('/stock', [ProductController::class, 'index'])->name('stock.index');
 
@@ -43,6 +51,10 @@ Route::middleware('auth')->group(function () {
 
     // Admin & super admin
     Route::middleware('role:admin,superadmin')->group(function () {
+        Route::post('/price-list/models', [SettingController::class, 'savePriceListModels'])->name('pricelist.models.save');
+        Route::post('/price-list/prices', [SettingController::class, 'savePriceList'])->name('pricelist.prices.save');
+        Route::post('/price-list/custom-orders', [SettingController::class, 'saveCustomOrderPricing'])->name('pricelist.custom-orders.save');
+        Route::post('/price-list/pos-manual-prices', [SettingController::class, 'saveManualPosPrices'])->name('pricelist.pos-manual-prices.save');
         Route::delete('/orders/{order}', [CustomOrderController::class, 'destroy'])->name('orders.destroy');
 
         Route::get('/stock/labels', [ProductController::class, 'labels'])->name('stock.labels');
