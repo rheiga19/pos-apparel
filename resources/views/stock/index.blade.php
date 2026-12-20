@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Stok Barang</x-slot>
 @php
     $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.');
     $order = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', 'All Size'];

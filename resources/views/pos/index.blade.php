@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Kasir</x-slot>
 <script src="{{ asset('js/printer.js') }}?v={{ filemtime(public_path('js/printer.js')) }}"></script>
 <style>
   .pos-wrap { display:grid; gap:1.25rem; grid-template-columns:minmax(0,1fr); padding:1rem; max-width:1680px; margin:0 auto; }

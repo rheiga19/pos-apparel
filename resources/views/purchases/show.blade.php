@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Detail Belanja</x-slot>
 @php
     $badge = ['draft' => 'background:#FEF3C7;color:#92400E', 'validated' => 'background:#DCFCE7;color:#15803D', 'cancelled' => 'background:#E5E5E5;color:#555'];
     $short = ['jual' => 'Display', 'polos' => 'Polos', 'sablon' => 'Sudah disablon'];

@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">{{ $list['title'] }}</x-slot>
 <style>
   @media print {
     aside, header, .noprint { display: none !important; }

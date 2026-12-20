@@ -20,76 +20,154 @@
     }
     if ($u->isSuper()) $links[] = ['users.index', 'Pengguna', 'users.*', 'users'];
 @endphp
+@php
+    $pageTitle = [
+        'pos.index' => 'Kasir',
+        'pos.pending' => 'Menunggu Pembayaran',
+        'stock.index' => 'Stok Barang',
+        'stock.labels' => 'Label Barcode',
+        'pricelist.index' => 'Daftar Harga',
+        'orders.index' => 'Pesanan Custom',
+        'orders.create' => 'Pesanan Custom Baru',
+        'orders.show' => 'Detail Pesanan',
+        'printer.index' => 'Pengaturan Printer',
+        'purchases.index' => 'Belanja',
+        'purchases.create' => 'Catat Belanja',
+        'purchases.show' => 'Detail Belanja',
+        'reports.index' => 'Laporan',
+        'cash.index' => 'Kas Harian',
+        'settings.payment' => 'Pengaturan Pembayaran',
+        'users.index' => 'Pengguna',
+        'users.create' => 'Tambah Pengguna',
+        'users.edit' => 'Ubah Pengguna',
+        'profile.edit' => 'Profil',
+        'dashboard' => 'Dashboard',
+    ];
+    $resolvedPageTitle = 'Dashboard';
+    foreach ($pageTitle as $routeName => $title) {
+        if (request()->routeIs($routeName)) {
+            $resolvedPageTitle = $title;
+            break;
+        }
+    }
+@endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  {{-- LOGO IKON TAB / LAYAR UTAMA TABLET: otomatis memakai public/images/logo.* (lihat app/Support/Brand.php) --}}
   @php $fav = \App\Support\Brand::logo(); @endphp
   @if($fav)<link rel="icon" href="{{ asset($fav) }}"><link rel="apple-touch-icon" href="{{ asset($fav) }}">@endif
   <script>window.SHOP_NAME = @js(\App\Support\Brand::shop());</script>
-  <title>{{ config('app.name') }}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Bricolage+Grotesque:wght@600;700&display=swap" rel="stylesheet">
+  <title>{{ isset($header) ? strip_tags($header->toHtml()) . ' - ' : '' }}{{ config('app.name') }}</title>
   @vite(['resources/css/app.css', 'resources/js/app.js'])
+  <link rel="stylesheet" href="{{ asset('vendor/stisla/css/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('vendor/stisla/css/font-awesome.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('vendor/stisla/css/components.css') }}">
+  <link rel="stylesheet" href="{{ asset('vendor/stisla/css/style.css') }}">
+  <link rel="stylesheet" href="{{ asset('vendor/stisla/css/custom-app.css') }}?v={{ filemtime(public_path('vendor/stisla/css/custom-app.css')) }}">
   <style>
     :root { --ink:#14213D; --accent:#E4572E; --paper:#F4F2EC; --line:#E7E3DA; }
-    body { font-family: Inter, ui-sans-serif, system-ui, 'Segoe UI', sans-serif; background: var(--paper); color: var(--ink); }
-    .brand { font-family: 'Bricolage Grotesque', Inter, sans-serif; }
-    [x-cloak] { display: none !important; }
-    input:focus, select:focus, textarea:focus { --tw-ring-color: var(--accent) !important; border-color: var(--accent) !important; }
-    main .border { border-color: var(--line); }
-    main .rounded-xl.border, main .rounded-2xl.border { box-shadow: 0 1px 2px rgba(20,33,61,.05); }
-    main table thead th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #7a7f8c; font-weight: 600; background: #FBFAF7; }
-    main table tbody tr:hover { background: #FBFAF7; }
-    main h1 { font-family: 'Bricolage Grotesque', Inter, sans-serif; letter-spacing: -.01em; }
+    body { background:#f4f6f9; color:var(--ink); }
+    .navbar-bg, .main-sidebar .sidebar-menu li.active a { background:var(--ink); }
+    .main-sidebar .sidebar-menu li a { color:#596c7e; }
+    .main-sidebar .sidebar-menu li.active a { color:#fff; background:var(--ink); }
+    .main-sidebar .sidebar-menu li a:hover { color:var(--accent); }
+    .main-sidebar .sidebar-brand a { color:var(--ink); }
+    .main-content { min-height:100vh; }
+    .section-header h1 { color:var(--ink); }
+    [x-cloak] { display:none !important; }
+    .stisla-user-name { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   </style>
+  @stack('styles')
 </head>
-<body class="antialiased" x-data="{ nav:false }">
+<body>
+  <div id="app">
+    <div class="main-wrapper">
+      <div class="navbar-bg"></div>
+      <nav class="navbar navbar-expand-lg main-navbar">
+        <form class="form-inline mr-auto">
+          <ul class="navbar-nav mr-3">
+            <li><a href="#" data-toggle="sidebar" class="nav-link nav-link-lg collapse-btn"><i class="fa fa-bars"></i></a></li>
+          </ul>
+        </form>
+        <ul class="navbar-nav navbar-right">
+          <li class="dropdown">
+            <a href="#" data-toggle="dropdown" class="nav-link dropdown-toggle nav-link-lg nav-link-user">
+              <span class="user-avatar mr-1">{{ strtoupper(substr($u->name, 0, 1)) }}</span>
+              <div class="d-sm-none d-lg-inline-block stisla-user-name">{{ $u->name }}</div>
+            </a>
+            <div class="dropdown-menu dropdown-menu-right">
+              <a href="{{ route('profile.edit') }}" class="dropdown-item has-icon"><i class="fa fa-user"></i> Profil dan password</a>
+              <div class="dropdown-divider"></div>
+              <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="dropdown-item has-icon text-danger"><i class="fa fa-sign-out"></i> Keluar</button>
+              </form>
+            </div>
+          </li>
+        </ul>
+      </nav>
 
-  {{-- Sidebar desktop --}}
-  <aside class="hidden lg:flex fixed inset-y-0 left-0 w-64 flex-col bg-[#14213D] text-white">
-    <div class="px-5 h-16 flex items-center gap-2 border-b border-white/10" style="min-width:0">
-      {{-- LOGO MENU SAMPING (latar gelap): pakai public/images/logo-light.png atau logo.png --}}
-      @include('partials.logo', ['height' => 34, 'onDark' => true, 'textClass' => 'brand font-bold tracking-tight text-base'])
-    </div>
-    <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
-      @foreach($links as [$route, $label, $pattern, $icon])
-        <a href="{{ route($route) }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium {{ request()->routeIs($pattern) ? 'bg-[#E4572E] text-white shadow' : 'text-white/75 hover:bg-white/10 hover:text-white' }}">
-          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{!! $ic[$icon] !!}</svg>{{ $label }}
-        </a>
-      @endforeach
-    </nav>
-    <div class="p-3 border-t border-white/10">
-      <div class="px-3 py-2 text-sm"><div class="font-medium">{{ $u->name }}</div><div class="text-xs text-white/60 capitalize">{{ $u->role }}</div></div>
-      <a href="{{ route('profile.edit') }}" class="block px-3 py-1.5 text-xs text-white/60 hover:text-white">Profil dan password</a>
-      <form method="POST" action="{{ route('logout') }}">@csrf<button class="w-full text-left px-3 py-1.5 text-xs text-white/60 hover:text-white">Keluar</button></form>
-    </div>
-  </aside>
+      <div class="main-sidebar sidebar-style-2">
+        <aside id="sidebar-wrapper">
+          <div class="sidebar-brand">
+            <a href="{{ route('pos.index') }}">
+              @include('partials.logo', ['height' => 52, 'onDark' => false, 'textClass' => 'font-weight-bold'])
+            </a>
+          </div>
+          <div class="sidebar-brand sidebar-brand-sm">
+            <a href="{{ route('pos.index') }}">{{ strtoupper(substr(\App\Support\Brand::shop(), 0, 2)) }}</a>
+          </div>
+          <ul class="sidebar-menu">
+            <li class="menu-header">Navigasi</li>
+            @foreach($links as [$route, $label, $pattern, $icon])
+              @php
+                $icons = ['pos'=>'cart-plus','orders'=>'clipboard','stock'=>'archive','buy'=>'shopping-cart','report'=>'bar-chart','printer'=>'print','cash'=>'money','tag'=>'tag','users'=>'users'];
+              @endphp
+              <li class="{{ request()->routeIs($pattern) ? 'active' : '' }}">
+                <a class="nav-link" href="{{ route($route) }}"><i class="fa fa-{{ $icons[$icon] ?? 'circle-o' }}"></i><span>{{ $label }}</span></a>
+              </li>
+            @endforeach
+          </ul>
+        </aside>
+      </div>
 
-  {{-- Bar atas mobile --}}
-  <header class="lg:hidden sticky top-0 z-40 bg-[#14213D] text-white flex items-center justify-between px-4 h-14">
-    {{-- LOGO BAR ATAS (HP/tablet): sama dengan logo menu samping --}}
-    <div class="flex items-center gap-2" style="min-width:0">@include('partials.logo', ['height' => 28, 'onDark' => true, 'textClass' => 'brand font-bold text-base'])</div>
-    <button @click="nav=!nav" class="px-3 py-1.5 rounded-lg border border-white/30 text-sm">Menu</button>
-  </header>
-  <div x-show="nav" x-cloak @click.outside="nav=false" class="lg:hidden fixed top-14 inset-x-0 z-40 bg-[#14213D] text-white p-3 space-y-1 shadow-xl">
-    @foreach($links as [$route, $label, $pattern, $icon])
-      <a href="{{ route($route) }}" class="block px-3 py-2.5 rounded-xl text-sm {{ request()->routeIs($pattern) ? 'bg-[#E4572E]' : 'bg-white/5' }}">{{ $label }}</a>
-    @endforeach
-    <form method="POST" action="{{ route('logout') }}">@csrf<button class="w-full text-left px-3 py-2.5 rounded-xl text-sm bg-white/5">Keluar ({{ $u->name }})</button></form>
+      <div class="main-content">
+        <section class="section">
+          <div class="section-header"><h1>{!! isset($header) ? $header->toHtml() : e($resolvedPageTitle) !!}</h1></div>
+          @if(session('ok'))
+            <div class="alert alert-success alert-has-icon">
+              <div class="alert-icon"><i class="fa fa-check-circle"></i></div>
+              <div class="alert-body"><div class="alert-title">Berhasil</div>{{ session('ok') }}</div>
+            </div>
+          @endif
+          @if(session('error'))
+            <div class="alert alert-danger alert-has-icon">
+              <div class="alert-icon"><i class="fa fa-exclamation-circle"></i></div>
+              <div class="alert-body"><div class="alert-title">Gagal</div>{{ session('error') }}</div>
+            </div>
+          @endif
+          @if($errors->any())
+            <div class="alert alert-danger alert-has-icon">
+              <div class="alert-icon"><i class="fa fa-exclamation-circle"></i></div>
+              <div class="alert-body">
+                <div class="alert-title">Periksa kembali</div>
+                @foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach
+              </div>
+            </div>
+          @endif
+          {{ $slot }}
+        </section>
+      </div>
+    </div>
   </div>
-
-  <main class="lg:pl-64 min-h-screen">
-    @if(session('ok'))
-      <div class="max-w-7xl mx-auto px-4 pt-4"><div class="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2 text-sm">{{ session('ok') }}</div></div>
-    @endif
-    @if($errors->any())
-      <div class="max-w-7xl mx-auto px-4 pt-4"><div class="rounded-xl bg-red-50 border border-red-200 text-red-800 px-4 py-2 text-sm">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div></div>
-    @endif
-    {{ $slot }}
-  </main>
+  <script src="{{ asset('vendor/stisla/js/jquery.min.js') }}"></script>
+  <script src="{{ asset('vendor/stisla/js/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ asset('vendor/stisla/js/jquery.nicescroll.min.js') }}"></script>
+  <script src="{{ asset('vendor/stisla/js/scripts.js') }}?v={{ filemtime(public_path('vendor/stisla/js/scripts.js')) }}"></script>
+  <script src="{{ asset('vendor/stisla/js/custom.js') }}"></script>
+  @stack('scripts')
 </body>
 </html>

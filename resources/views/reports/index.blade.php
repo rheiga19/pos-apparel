@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Laporan</x-slot>
 @php
   $rp = fn($n) => 'Rp '.number_format($n, 0, ',', '.');
   $pct = fn($a, $b) => $b > 0 ? number_format($a / $b * 100, 1, ',', '.').'%' : '-';

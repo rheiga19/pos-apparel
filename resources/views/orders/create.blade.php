@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Pesanan Custom Baru</x-slot>
 @php $pay = \App\Models\Setting::payment(); @endphp
 <div class="max-w-3xl mx-auto p-4" x-data="orderForm(@js([
     'items' => old('items', []),

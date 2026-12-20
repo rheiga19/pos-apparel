@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">Pesanan Custom</x-slot>
 @php $badge = ['baru'=>'bg-neutral-100 text-neutral-700','desain'=>'bg-amber-100 text-amber-800','produksi'=>'bg-sky-100 text-sky-800','selesai'=>'bg-emerald-100 text-emerald-800','diambil'=>'bg-neutral-800 text-white']; @endphp
 <div class="max-w-7xl mx-auto p-4">
   <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -13,8 +14,8 @@
     <div class="mb-3 px-4 py-2 rounded bg-red-50 text-red-800 text-sm border border-red-200">{{ session('error') }}</div>
   @endif
 
-  <form method="GET" class="flex gap-2 mb-3 text-sm">
-    <input name="q" value="{{ request('q') }}" placeholder="Cari nama pelanggan atau nomor invoice" class="flex-1 rounded border-neutral-300">
+  <form method="GET" class="flex flex-col sm:flex-row gap-2 mb-3 text-sm">
+    <input name="q" value="{{ request('q') }}" placeholder="Cari nama pelanggan atau nomor invoice" class="flex-1 min-w-0 rounded border-neutral-300">
     <select name="status" class="rounded border-neutral-300" onchange="this.form.submit()">
       <option value="">Semua status</option>
       @foreach(['baru','desain','produksi','selesai','diambil'] as $s)<option value="{{ $s }}" @selected(request('status')===$s)>{{ ucfirst($s) }}</option>@endforeach

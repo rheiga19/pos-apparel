@@ -1,4 +1,5 @@
 <x-app-layout>
+<x-slot name="header">{{ $order->invoice }}</x-slot>
 <script src="{{ asset('js/printer.js') }}?v={{ filemtime(public_path('js/printer.js')) }}"></script>
 <div class="max-w-5xl mx-auto p-4 grid md:grid-cols-[1fr_340px] gap-4">
   <section class="bg-white border rounded-xl p-4 space-y-3">
